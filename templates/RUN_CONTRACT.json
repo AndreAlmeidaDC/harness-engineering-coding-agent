@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "run_id": "RUN-YYYYMMDD-001",
   "goal": "Describe the observable outcome of this run.",
   "task_type": "feature",
@@ -35,19 +35,21 @@
       "requirement_ids": ["REQ-001"],
       "done_when": ["The specified behavior is observable"],
       "sensors": ["targeted automated test passes"],
-      "rollback": "Revert this task commit"
+      "rollback": "Revert this task commit",
+      "evidence": []
     },
     {
       "id": "TASK-002",
       "title": "Independently verify the behavior",
       "depends_on": ["TASK-001"],
       "owner": "verifier",
-      "status": "blocked",
+      "status": "proposed",
       "files": [],
       "requirement_ids": ["REQ-001"],
       "done_when": ["Evidence covers REQ-001 without relying on the implementer summary"],
       "sensors": ["test output", "diff review"],
-      "rollback": "Return TASK-001 to ready with findings"
+      "rollback": "Return TASK-001 to ready with findings",
+      "evidence": []
     }
   ],
   "terminal_states": ["done", "blocked", "cancelled"],

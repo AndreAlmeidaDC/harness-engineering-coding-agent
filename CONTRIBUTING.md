@@ -24,3 +24,9 @@ python3 -m py_compile scripts/*.py
 - State transitions require evidence.
 - A handoff requirement needs a real continuity boundary.
 - Changes to task states, DAG validation, permission policy or release gates require regression tests.
+
+## Before committing
+
+Bump the version, update `CHANGELOG.md` and run `python3 scripts/skill_update.py manifest` last.
+CI rejects a stale manifest. `scripts/skill_update.py` is identical in all 11 skills by this
+author: change it everywhere or nowhere.

@@ -38,8 +38,7 @@ def main() -> None:
     stale = [
         "End every meaningful run with `.harness/HANDOFF.md`",
         "Every meaningful requirement must have an ID",
-        "If there are more than five steps",
-        "harness-engineering-coding-agent/main/metadata.json"
+        "If there are more than five steps"
     ]
     for phrase in stale:
         if phrase.lower() in corpus.lower():

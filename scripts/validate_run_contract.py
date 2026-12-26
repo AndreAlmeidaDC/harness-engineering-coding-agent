@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import posixpath
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +34,7 @@ def load(path: Path) -> dict[str, Any]:
 
 
 def has_cycle(tasks: list[dict[str, Any]]) -> bool:
-    deps = {str(task.get("id")): [str(x) for x in task.get("depends_on", [])] for task in tasks}
+    deps = {str(task.get("id")): strings(task.get("depends_on")) for task in tasks}
     state: dict[str, int] = {}
 
     def visit(node: str) -> bool:
@@ -52,11 +53,78 @@ def has_cycle(tasks: list[dict[str, Any]]) -> bool:
     return any(visit(node) for node in deps)
 
 
+def strings(value: Any) -> list[str]:
+    return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
+
+
+def static_prefix(pattern: str) -> tuple[str, bool]:
+    """Return the literal part of a glob and whether the pattern had a wildcard."""
+    literal: list[str] = []
+    for part in posixpath.normpath(pattern).split("/"):
+        if any(char in part for char in "*?["):
+            return "/".join(literal), True
+        literal.append(part)
+    return "/".join(literal), False
+
+
+def overlaps(first: str, second: str) -> bool:
+    """Conservative: two patterns overlap when one literal prefix contains the other."""
+    (a, _), (b, _) = static_prefix(first), static_prefix(second)
+    a, b = ("" if a == "." else a), ("" if b == "." else b)
+    return a == b or not a or not b or a.startswith(b + "/") or b.startswith(a + "/")
+
+
+def validate_progress(tasks: list[dict[str, Any]], contract: dict[str, Any]) -> list[str]:
+    """Check that task states are earned: dependencies, evidence, verifier and leases."""
+    errors: list[str] = []
+    by_id = {str(task.get("id")): task for task in tasks}
+    for task_id, task in by_id.items():
+        status = task.get("status")
+        if status in {"ready", "in_progress", "review", "done"}:
+            for dep in strings(task.get("depends_on")):
+                if dep in by_id and by_id[dep].get("status") != "done":
+                    errors.append(f"{task_id}: {status} while dependency {dep} is not done")
+        if status in {"review", "done"}:
+            evidence = task.get("evidence")
+            if not isinstance(evidence, list) or not evidence:
+                errors.append(f"{task_id}: {status} requires evidence")
+            else:
+                for item in evidence:
+                    if not isinstance(item, dict) or not item.get("sensor") or not item.get("result"):
+                        errors.append(f"{task_id}: each evidence item needs sensor and result")
+                        break
+        if status == "blocked" and not task.get("blocked_reason"):
+            errors.append(f"{task_id}: blocked requires blocked_reason; use proposed for a task waiting on dependencies")
+
+    verification = contract.get("verification")
+    if isinstance(verification, dict) and verification.get("independent_context_required") is True:
+        independent = any(
+            by_id[dep].get("owner") != task.get("owner")
+            for task in by_id.values() if task.get("owner")
+            for dep in strings(task.get("depends_on")) if dep in by_id and by_id[dep].get("owner")
+        )
+        if not independent:
+            errors.append("independent verification requires a dependent task with a different owner")
+
+    active = [task for task in by_id.values() if task.get("status") == "in_progress"]
+    for index, first in enumerate(active):
+        for second in active[index + 1:]:
+            pairs = [(a, b) for a in strings(first.get("files")) for b in strings(second.get("files")) if overlaps(a, b)]
+            if pairs and not (first.get("integration_owner") and first.get("integration_owner") == second.get("integration_owner")):
+                errors.append(f"{first.get('id')} and {second.get('id')}: overlapping active leases on {pairs[0][0]}; "
+                              "serialize them or set the same integration_owner")
+    return errors
+
+
 def validate(data: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     for key in ["schema_version", "run_id", "goal", "task_type", "risk", "scope", "workspace", "permissions", "requirements", "tasks", "terminal_states", "stop_conditions", "escalation_conditions", "verification", "release", "handoff"]:
         if key not in data:
             errors.append(f"missing key: {key}")
+
+    for key in ["scope", "workspace", "permissions", "verification", "release", "handoff"]:
+        if key in data and not isinstance(data[key], dict):
+            errors.append(f"{key} must be an object")
 
     if data.get("task_type") not in ALLOWED_TASK_TYPES:
         errors.append(f"unsupported task_type: {data.get('task_type')}")
@@ -73,7 +141,8 @@ def validate(data: dict[str, Any]) -> list[str]:
     for key in ["filesystem", "network", "credentials", "production", "financial_actions", "public_communications"]:
         if key not in permissions:
             errors.append(f"permissions missing: {key}")
-    if permissions.get("production") is True and not data.get("release", {}).get("approval_required"):
+    release_block = data.get("release") if isinstance(data.get("release"), dict) else {}
+    if permissions.get("production") is True and release_block.get("approval_required") is not True:
         errors.append("production permission requires release.approval_required=true")
     if permissions.get("financial_actions") is True:
         errors.append("financial_actions must remain false in an autonomous run contract")
@@ -106,18 +175,26 @@ def validate(data: dict[str, Any]) -> list[str]:
             errors.append(f"{task_id}: sensors must not be empty")
         if not task.get("rollback"):
             errors.append(f"{task_id}: rollback is required")
-        for dep in task.get("depends_on", []):
+        if not task.get("owner"):
+            errors.append(f"{task_id}: owner is required")
+        for dep in strings(task.get("depends_on")):
             if dep not in known:
                 errors.append(f"{task_id}: unknown dependency {dep}")
             if dep == task_id:
                 errors.append(f"{task_id}: cannot depend on itself")
-        for req_id in task.get("requirement_ids", []):
+        for req_id in strings(task.get("requirement_ids")):
             if req_id not in requirement_set:
                 errors.append(f"{task_id}: unknown requirement {req_id}")
-    if tasks and has_cycle(tasks):
+    task_objects = [task for task in tasks if isinstance(task, dict)]
+    if has_cycle(task_objects):
         errors.append("task dependency graph contains a cycle")
+    errors.extend(validate_progress(task_objects, data))
+    covered = {req for task in task_objects if task.get("status") != "cancelled" for req in strings(task.get("requirement_ids"))}
+    for req_id in req_ids:
+        if req_id not in covered:
+            errors.append(f"requirement {req_id} is not covered by any task")
 
-    terminal = set(data.get("terminal_states", []))
+    terminal = set(strings(data.get("terminal_states")))
     if not TERMINAL_REQUIRED.issubset(terminal):
         errors.append("terminal_states must include done, blocked and cancelled")
     if not data.get("stop_conditions"):

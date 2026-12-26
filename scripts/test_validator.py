@@ -77,6 +77,58 @@ class ContractTests(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("required_when", proc.stdout)
 
+    def assert_rejected(self, data, fragment):
+        proc = run_contract(data)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn(fragment, proc.stdout)
+
+    def test_done_requires_evidence(self):
+        data = copy.deepcopy(BASE)
+        data["tasks"][0]["status"] = "done"
+        self.assert_rejected(data, "done requires evidence")
+        data["tasks"][0]["evidence"] = [{"sensor": "unit tests", "result": "exit 0, 12 passed"}]
+        self.assertEqual(run_contract(data).returncode, 0)
+
+    def test_work_cannot_start_before_its_dependency(self):
+        data = copy.deepcopy(BASE)
+        data["tasks"][1]["status"] = "in_progress"
+        self.assert_rejected(data, "dependency TASK-001 is not done")
+
+    def test_author_cannot_be_the_only_verifier(self):
+        data = copy.deepcopy(BASE)
+        data["tasks"][1]["owner"] = data["tasks"][0]["owner"]
+        self.assert_rejected(data, "different owner")
+
+    def test_overlapping_active_leases_need_an_integration_owner(self):
+        data = copy.deepcopy(BASE)
+        third = {**copy.deepcopy(data["tasks"][0]), "id": "TASK-003", "owner": "other", "files": ["src/feature/api.py"]}
+        data["tasks"].append(third)
+        for task in (data["tasks"][0], third):
+            task["status"] = "in_progress"
+        self.assert_rejected(data, "overlapping active leases")
+        for task in (data["tasks"][0], third):
+            task["integration_owner"] = "lead"
+        self.assertEqual(run_contract(data).returncode, 0)
+        third["files"] = ["src/feature-two/**"]
+        third.pop("integration_owner")
+        self.assertEqual(run_contract(data).returncode, 0)
+
+    def test_blocked_needs_a_reason_and_requirements_need_a_task(self):
+        data = copy.deepcopy(BASE)
+        data["tasks"][1]["status"] = "blocked"
+        self.assert_rejected(data, "blocked_reason")
+        data = copy.deepcopy(BASE)
+        data["requirements"].append({"id": "REQ-009", "text": "Orphan", "source": "user"})
+        self.assert_rejected(data, "REQ-009 is not covered")
+
+    def test_malformed_values_fail_without_a_crash(self):
+        for key, value in {"terminal_states": [{}], "release": None, "tasks": [None], "scope": [], "handoff": 3}.items():
+            data = copy.deepcopy(BASE)
+            data[key] = value
+            proc = run_contract(data)
+            self.assertEqual(proc.returncode, 1, key + proc.stderr)
+            self.assertNotIn("Traceback", proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

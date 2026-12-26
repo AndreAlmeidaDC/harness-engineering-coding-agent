@@ -24,6 +24,8 @@ proposed -> ready -> in_progress -> review -> done
                       cancelled
 ```
 
+`blocked` means something outside the plan stopped the task and needs `blocked_reason`. A task that only waits for a dependency stays `proposed`.
+
 A task can enter `ready` only when dependencies are terminal-successful. A model message does not change state by itself; evidence and the control loop do.
 
 ## Ownership and leases
@@ -31,6 +33,18 @@ A task can enter `ready` only when dependencies are terminal-successful. A model
 Parallel agents must not silently edit the same mutable surface. A coordinator assigns an owner or workspace lease for each task. If overlap is unavoidable, serialize or define an explicit integration owner.
 
 A lease includes task ID, workspace/worktree, paths, start time and expiry/heartbeat. Abandoned leases are reclaimed only after checking repository state.
+
+### What the validator enforces (schema 1.1)
+
+| Rule | Rejected state |
+|---|---|
+| Earned progress | `ready`, `in_progress`, `review` or `done` while a dependency is not `done` |
+| Evidence | `review` or `done` without `evidence: [{"sensor", "result"}]` |
+| Independent verification | no dependent task has an owner different from the task it checks |
+| Leases | two `in_progress` tasks with overlapping `files` and no shared `integration_owner` |
+| Coverage | a requirement no active task references |
+
+Overlap is conservative: it compares the literal path before the first wildcard. The validator checks that evidence was recorded, not that it is true.
 
 ## Convergence and stop conditions
 

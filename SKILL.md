@@ -11,13 +11,11 @@ A coding agent is only as reliable as the environment, state machine, permission
 
 ## Origin version check
 
-Canonical source:
-
-```text
-https://github.com/AndreAlmeidaDC/harness-engineering-coding-agent
-```
-
-At meaningful use, follow `references/version-check.md`. Never execute remote update code or self-update silently.
+Once per conversation, at the start of meaningful use, run `python3 scripts/skill_update.py check`
+(read-only, cached for 24h). If there is a newer version, summarize the changes, state the impact
+and offer the update. Apply it only after a yes. Without Python or network, use the local copy.
+Never self-update silently. Origin: https://github.com/AndreAlmeidaDC/harness-engineering-coding-agent.
+Details in `references/version-check.md`.
 
 ## Activation
 
@@ -45,7 +43,7 @@ Do not activate orchestration because it sounds sophisticated. Activate it when 
 2. **State the contract.** Define goal, included/excluded scope, risk, permissions, done criteria, sensors and rollback. For non-trivial work, instantiate `templates/RUN_CONTRACT.json` and validate it.
 3. **Build the DAG.** Break work into bounded tasks with dependencies, owner/workspace lease, linked requirements, files, sensors and terminal states.
 4. **Execute one ready task.** Make the smallest change. Prefer a failing test first when behavior is clear enough to specify.
-5. **Attach evidence.** A task moves to review/done only after its declared sensors run. Report exact result and blind spots.
+5. **Attach evidence.** A task moves to review/done only after its declared sensors run. Record each one in `evidence` as `sensor` and `result`, and report blind spots. The validator rejects `review` or `done` without it.
 6. **Verify independently when required.** The verifier inspects contract, diff and raw evidence rather than accepting the author's summary.
 7. **Checkpoint and converge.** Commit stable slices, stop retries without new evidence, re-anchor on drift and escalate when scope or permission must expand.
 8. **Release separately.** Production, credentials, data migrations, payments, public actions and destructive operations require an explicit release task and human approval.
@@ -94,6 +92,4 @@ State
 
 ## Change history
 
-| Date | Version | Change |
-|---|---|---|
-| 2026-09-02 | 2026.09.02 | Rebuilt as an executable control plane: validated run contract, task DAG, leases, convergence, permission policy, independent verification, boundary handoffs, observability and regression-driven harness evolution. |
+Version 2026.12.26. Changes are listed in `CHANGELOG.md`.

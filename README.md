@@ -2,7 +2,27 @@
 
 Portable control plane for AI coding work.
 
-The original skill had strong principles—product intent, Git safety, scope control, independent review, tests, rollback and release discipline—but expressed them through a growing list of documents and mandatory gates. Version `2026.09.02` keeps those principles and moves the critical controls into a machine-validatable run contract.
+The original skill had strong principles—product intent, Git safety, scope control, independent review, tests, rollback and release discipline—but expressed them through a growing list of documents and mandatory gates. Version `2026.09.02` kept those principles and moved the critical controls into a machine-validatable run contract.
+
+## What is new in 2026.12.26
+
+- Run contract schema 1.1 rejects done or review without evidence, work started before its dependency, an author as the only verifier, overlapping active leases and uncovered requirements.
+- Fixed: the template marked a waiting task as `blocked`, which is a terminal state.
+- Malformed contracts fail with a message instead of a traceback.
+- Mixed research results on AGENTS.md-style context files now guide what to write in them.
+- Updates are now scripted (`scripts/skill_update.py`): cached check, consented update and rollback, pinned origin and integrity manifest.
+
+## Updating
+
+```bash
+python3 scripts/skill_update.py check                      # read-only
+python3 scripts/skill_update.py apply --version X --yes    # after you approve
+python3 scripts/skill_update.py rollback --yes             # undo (copied installs)
+```
+
+Copies older than this version need one last manual update (`git pull` or a fresh download),
+because the script did not exist in them. Details in
+[references/version-check.md](references/version-check.md).
 
 ## Core idea
 

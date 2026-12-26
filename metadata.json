@@ -2,15 +2,20 @@
   "name": "harness-engineering-coding-agent",
   "title": "Harness Engineering Coding Agent",
   "description": "Portable executable control-plane workflow for AI coding agents: scoped run contracts, task DAGs, leases, permissions, evidence, independent verification, rollback, release safety and resumable state.",
-  "version": "2026.09.02",
+  "version": "2026.12.26",
   "maturity": "beta",
   "origin_url": "https://github.com/AndreAlmeidaDC/harness-engineering-coding-agent",
   "origin_git_url": "https://github.com/AndreAlmeidaDC/harness-engineering-coding-agent.git",
   "default_branch": "main",
   "author": "André Almeida",
   "license": "MIT",
-  "last_standardized_at": "2026-09-02 GMT-3",
-  "execution_profiles": ["micro", "run", "review-pair", "orchestrated"],
+  "last_standardized_at": "2026-12-26 GMT-3",
+  "execution_profiles": [
+    "micro",
+    "run",
+    "review-pair",
+    "orchestrated"
+  ],
   "confirmation_required_for": [
     "production-action",
     "credentialed-write",
@@ -34,7 +39,18 @@
     }
   },
   "required_host_capabilities": {
-    "minimum": ["read-files", "write-workspace", "run-project-sensors"],
-    "optional": ["git", "worktrees", "browser", "network", "independent-agent", "deployment-tools"]
+    "minimum": [
+      "read-files",
+      "write-workspace",
+      "run-project-sensors"
+    ],
+    "optional": [
+      "git",
+      "worktrees",
+      "browser",
+      "network",
+      "independent-agent",
+      "deployment-tools"
+    ]
   }
 }
